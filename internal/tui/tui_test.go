@@ -1028,3 +1028,45 @@ func TestLinkGlyphAcrossLines(t *testing.T) {
 		}
 	}
 }
+
+func TestFollowCodeSpanPath(t *testing.T) {
+	dir := t.TempDir()
+	os.Mkdir(filepath.Join(dir, ".git"), 0o755)
+	main := filepath.Join(dir, "notes", "main.md")
+	setup := filepath.Join(dir, "docs", "setup.md")
+	os.MkdirAll(filepath.Dir(main), 0o755)
+	os.MkdirAll(filepath.Dir(setup), 0o755)
+	doc := "# Main\n\nSee `sibling.md`, `docs/setup.md#install`, `wave4` and `missing.md`.\n"
+	os.WriteFile(main, []byte(doc), 0o644)
+	os.WriteFile(filepath.Join(dir, "notes", "sibling.md"), []byte("# Sibling\n"), 0o644)
+	os.WriteFile(setup, []byte("# Setup\n\n## Install\n"), 0o644)
+	cfg := config.Default()
+	cfg.Images.Enabled = false
+	a := NewApp(parser.ParseMarkdown(doc), main, main, cfg)
+	a.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
+
+	press(a, "f")
+	var open []string
+	for lbl, idx := range a.jumpLabels {
+		if a.jumpOpen[idx] {
+			open = append(open, lbl+"="+a.codeNodes[idx].content)
+		}
+	}
+	if len(a.jumpLabels) != 4 || len(open) != 2 {
+		t.Fatalf("labels %v, openable %v", a.jumpLabels, open)
+	}
+
+	press(a, "c", "enter") // `wave4`
+	if !strings.Contains(a.statusMsg, "Not a markdown file") || a.filepath != main {
+		t.Fatalf("wave4: status %q, file %q", a.statusMsg, a.filepath)
+	}
+	press(a, "esc", "f", "b", "enter") // `docs/setup.md#install`, from the repository root
+	if a.filepath != setup || a.selectedIdx != 1 {
+		t.Fatalf("after following: file %q, heading %d", a.filepath, a.selectedIdx)
+	}
+	a.navGoBack()
+	press(a, "f", "a", "enter") // `sibling.md`, next to the current file
+	if filepath.Base(a.filepath) != "sibling.md" {
+		t.Fatalf("sibling: file %q, status %q", a.filepath, a.statusMsg)
+	}
+}

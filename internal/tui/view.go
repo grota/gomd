@@ -892,6 +892,15 @@ func (a *App) applyJumpLabels(lines []string, w int) []string {
 		Bold(true).
 		Foreground(lipgloss.Color("#ffffff")).
 		Background(lipgloss.Color("#ff5f00"))
+	// Nodes Enter opens (links, code spans naming a markdown file) get a
+	// green label, so they can be told apart before choosing one.
+	openStyle := labelStyle.Background(lipgloss.Color("#00875f"))
+	styleFor := func(nodeIdx int) lipgloss.Style {
+		if a.jumpOpen[nodeIdx] {
+			return openStyle
+		}
+		return labelStyle
+	}
 
 	// Copy lines
 	out := make([]string, len(lines))
@@ -925,7 +934,7 @@ func (a *App) applyJumpLabels(lines []string, w int) []string {
 			})
 		} else {
 			// Block node: highlight all lines of the block and prepend label on first
-			labelRendered := labelStyle.Render(lbl)
+			labelRendered := styleFor(nodeIdx).Render(lbl)
 			firstLine := info.firstLine
 			lastLine := info.lastLine
 			if lastLine >= len(out) {
@@ -950,7 +959,7 @@ func (a *App) applyJumpLabels(lines []string, w int) []string {
 		for _, il := range labels {
 			w := ansi.StringWidth(line)
 			col, end := min(il.col, w), min(il.colEnd, w)
-			line = ansi.Cut(line, 0, col) + labelStyle.Render(il.lbl) +
+			line = ansi.Cut(line, 0, col) + styleFor(il.nodeIdx).Render(il.lbl) +
 				nodeBg.Render(ansi.Cut(line, col, end)) + ansi.TruncateLeft(line, end, "")
 		}
 		out[lineIdx] = line
@@ -1226,7 +1235,7 @@ func (a *App) overlayHelp(background string) string {
 		{fmtKeys(km.JumpHigh) + " / " + fmtKeys(km.JumpMid) + " / " + fmtKeys(km.JumpLow), "Top / mid / bottom visible node"},
 		{fmtKeys(km.ViewCenter) + " / " + fmtKeys(km.ViewTop) + " / " + fmtKeys(km.ViewBottom), "Center / top / bottom in viewport"},
 		{fmtKeys(km.NodeCopy), "Copy to clipboard"},
-		{fmtKeys(km.NodeOpen), "Open link"},
+		{fmtKeys(km.NodeOpen), "Open link or markdown file path"},
 		{fmtKeys(km.NodeExit), "Exit interactive mode"},
 	}
 

@@ -182,6 +182,7 @@ type App struct {
 	// Jump (EasyMotion) state
 	jumpLabels map[string]int // label -> node index in codeNodes
 	jumpInput  string         // characters typed so far
+	jumpOpen   map[int]bool   // labelled nodes Enter can open: links and code spans naming a markdown file
 
 	// Pending key prefix for multi-key sequences (gg, zz, zt, zb)
 	pendingKey string
@@ -286,6 +287,50 @@ func (a *App) showFile(path string, doc *parser.Document) tea.Cmd {
 // the current file, and returns it with its #anchor. ok is false for URLs
 // and other files.
 func (a *App) localMarkdownLink(link string) (path, anchor string, ok bool) {
+	return markdownLinkFrom(filepath.Dir(a.filepath), link) // Dir("") is "."
+}
+
+// codeSpanTarget resolves an inline code span such as `docs/setup.md` to a
+// markdown file that exists, relative to the current file or, failing that,
+// to the root of its git repository.
+func (a *App) codeSpanTarget(span string) (path, anchor string, ok bool) {
+	dir := filepath.Dir(a.filepath)
+	for _, base := range []string{dir, repoRoot(dir)} {
+		if base == "" {
+			continue
+		}
+		path, anchor, ok = markdownLinkFrom(base, strings.TrimSpace(span))
+		if !ok {
+			return "", "", false
+		}
+		if fi, err := os.Stat(path); err == nil && fi.Mode().IsRegular() {
+			return path, anchor, true
+		}
+	}
+	return "", "", false
+}
+
+// repoRoot returns the closest directory at or above dir holding a .git
+// entry, or "" outside a repository.
+func repoRoot(dir string) string {
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return ""
+	}
+	for {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return ""
+		}
+		dir = parent
+	}
+}
+
+// markdownLinkFrom resolves link, relative to dir, like localMarkdownLink.
+func markdownLinkFrom(dir, link string) (path, anchor string, ok bool) {
 	if strings.Contains(link, ":") { // a URL scheme, mailto: and the like
 		return "", "", false
 	}
@@ -297,7 +342,7 @@ func (a *App) localMarkdownLink(link string) (path, anchor string, ok bool) {
 		return "", "", false
 	}
 	if !filepath.IsAbs(link) {
-		link = filepath.Join(filepath.Dir(a.filepath), link) // Dir("") is "."
+		link = filepath.Join(dir, link)
 	}
 	return link, anchor, true
 }

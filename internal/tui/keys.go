@@ -560,11 +560,27 @@ func (a *App) enterJumpMode() {
 	// Generate single-char labels only for visible nodes (max 24)
 	labels := generateLabels(len(visibleNodes))
 	a.jumpLabels = make(map[string]int, len(labels))
+	a.jumpOpen = make(map[int]bool, len(labels))
 	for i, lbl := range labels {
-		a.jumpLabels[lbl] = visibleNodes[i]
+		idx := visibleNodes[i]
+		a.jumpLabels[lbl] = idx
+		a.jumpOpen[idx] = a.canOpen(a.codeNodes[idx])
 	}
 	a.jumpInput = ""
 	a.mode = ModeJump
+}
+
+// canOpen reports whether Enter opens node: a link, or an inline code span
+// naming a markdown file that exists.
+func (a *App) canOpen(node codeNode) bool {
+	switch node.kind {
+	case nodeLink:
+		return node.content != ""
+	case nodeInlineCode:
+		_, _, ok := a.codeSpanTarget(node.content)
+		return ok
+	}
+	return false
 }
 
 // generateLabels produces unique single-character labels (a-z, skipping f and q).
@@ -587,6 +603,7 @@ func (a *App) handleJumpKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "esc":
 		a.mode = ModeNormal
 		a.jumpLabels = nil
+		a.jumpOpen = nil
 		return a, nil
 	}
 
@@ -602,6 +619,7 @@ func (a *App) handleJumpKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		a.mode = ModeNodeSelect
 		a.nodeSubMode = nodeAll
 		a.jumpLabels = nil
+		a.jumpOpen = nil
 		a.jumpInput = ""
 
 		// Find the position in filtered list
@@ -628,6 +646,7 @@ func (a *App) handleJumpKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		// No possible match — cancel
 		a.mode = ModeNormal
 		a.jumpLabels = nil
+		a.jumpOpen = nil
 		a.jumpInput = ""
 	}
 
@@ -703,7 +722,17 @@ func (a *App) handleNodeSelectKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			}
 			return a, copyCmd(node.content, what, "", "")
 		}
-	case config.KeyMatches(k, km.NodeOpen) && (a.nodeSubMode == nodeLink || (a.nodeSubMode == nodeAll && len(filtered) > 0 && filtered[a.nodeSelIdx].kind == nodeLink)):
+	case config.KeyMatches(k, km.NodeOpen) && len(filtered) > 0 && filtered[a.nodeSelIdx].kind != nodeLink:
+		node := filtered[a.nodeSelIdx]
+		if node.kind == nodeInlineCode {
+			if path, anchor, ok := a.codeSpanTarget(node.content); ok {
+				return a, a.openMarkdownLink(path, anchor)
+			}
+			a.statusMsg = "Not a markdown file: " + node.content
+		} else {
+			a.statusMsg = "Only links and markdown file paths open"
+		}
+	case config.KeyMatches(k, km.NodeOpen):
 		if len(filtered) > 0 {
 			node := filtered[a.nodeSelIdx]
 			url := node.content

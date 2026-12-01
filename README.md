@@ -102,12 +102,12 @@ The sidebar sizes itself to the headings. The mouse works too: click a heading i
 | `H` / `M` / `L`    | Top / middle / bottom visible element                              |
 | `zz` / `zt` / `zb` | Center / top / bottom the element in the view                      |
 | `y`                | Copy the element (leaves the mode in CODE and INLINE)              |
-| `Enter`            | Open a link: in the browser, at its heading, or a local `.md` file |
+| `Enter`            | Open a link (browser, heading or local `.md` file) or a `.md` path |
 | `Esc`              | Leave interactive mode                                             |
 
 ### Jump mode
 
-`f` labels every selectable element on screen. Type a label to select that element in interactive mode; `Esc` cancels.
+`f` labels every selectable element on screen. Type a label to select that element in interactive mode; `Esc` cancels. Green labels mark what `Enter` can open: links, and inline code naming a markdown file that exists.
 
 ### Selecting and copying
 
@@ -124,7 +124,7 @@ On terminals with the Kitty clipboard protocol (OSC 5522: kitty, Ghostty 1.4+), 
 
 ### Links, history and your editor
 
-`Enter` on a link opens it with the configured `opener` (`xdg-open` on Linux, `open` on macOS). A `#anchor` link jumps to its heading (GitHub slugs, `-1` suffixes for repeated headings included), and a link to a local `.md` file, such as `docs/setup.md#install`, opens that file in gomd. `Ctrl+O` and `Ctrl+I` go back and forward across headings and files.
+`Enter` on a link opens it with the configured `opener` (`xdg-open` on Linux, `open` on macOS). A `#anchor` link jumps to its heading (GitHub slugs, `-1` suffixes for repeated headings included), and a link to a local `.md` file, such as `docs/setup.md#install`, opens that file in gomd. Inline code naming a markdown file, such as `` `notes/plan.md` ``, opens the same way: the path is looked up next to the current file, then from the root of its git repository. `Ctrl+O` and `Ctrl+I` go back and forward across headings and files.
 
 `e` opens the file in `$EDITOR` (`vi` when unset) at the current content search match when it is on screen, otherwise at the first line shown. The line is passed as `+N` (vi, vim, nvim, nano, emacs, kak, micro, joe, mg, ne), `--goto file:N` (VS Code, VSCodium, Cursor, Windsurf) or `file:N` (Sublime Text, Zed, Helix); other editors open the file at its top.
 
