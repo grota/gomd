@@ -2,6 +2,7 @@
 package tui
 
 import (
+	"github.com/charmbracelet/colorprofile"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"net/url"
@@ -193,6 +194,7 @@ type App struct {
 	startup            Startup // what was found out before the TUI started
 	appearanceReported bool    // the terminal has reported the appearance since
 	colorProfile       string  // as bubbletea detected it
+	trueColorFrom      string  // the terminal whose answer set true colour, if any
 	imagesWarned       bool    // the status bar has said why images are not shown
 
 	// Pending key prefix for multi-key sequences (gg, zz, zt, zb)
@@ -675,7 +677,16 @@ func Run(doc *parser.Document, filename, filePath string, cfg config.Config, sta
 	app.startup = start
 	app.dark = start.Dark
 	app.applyTheme()
-	p := tea.NewProgram(app)
+	var opts []tea.ProgramOption
+	// Image placeholders carry the image id in a 24-bit foreground colour,
+	// which bubbletea would round to the nearest of 256 colours where it
+	// guesses less than true colour: over SSH, where COLORTERM is not
+	// forwarded and tmux cannot be asked.
+	if isKittyTerm(startTerm.Display()) {
+		opts = append(opts, tea.WithColorProfile(colorprofile.TrueColor))
+		app.trueColorFrom = startTerm.Display()
+	}
+	p := tea.NewProgram(app, opts...)
 	_, err := p.Run()
 	os.Stdout.WriteString(ansi.ResetModeLightDark)
 	for _, k := range app.images {

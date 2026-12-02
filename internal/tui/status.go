@@ -39,7 +39,10 @@ func (a *App) statusRows() [][2]string {
 		appearance = "reported by the terminal"
 	}
 	colours := "not reported yet"
-	if a.colorProfile != "" {
+	switch {
+	case a.trueColorFrom != "":
+		colours = "TrueColor, because " + a.trueColorFrom + " answered at startup"
+	case a.colorProfile != "":
 		colours = a.colorProfile + ", as bubbletea detected it (TERM=" + os.Getenv("TERM") + ", COLORTERM=" + os.Getenv("COLORTERM") + ")"
 	}
 	return [][2]string{
