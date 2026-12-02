@@ -54,7 +54,8 @@ type ThemeOverrideConfig struct {
 
 // ImageConfig holds image rendering settings.
 type ImageConfig struct {
-	Enabled     bool `toml:"enabled"`
+	Allow       bool `toml:"allow"`         // show images where the terminal can
+	Enabled     bool `toml:"-"`             // set at startup: allowed, and the terminal can show them
 	Remote      bool `toml:"remote"`        // download http(s) images into the cache
 	RemoteMaxMB int  `toml:"remote_max_mb"` // largest remote image downloaded, in MB
 }
@@ -222,6 +223,7 @@ func Default() Config {
 			ContentBorder: ContentBorderAlways,
 		},
 		Images: ImageConfig{
+			Allow:       true,
 			Enabled:     true,
 			Remote:      true,
 			RemoteMaxMB: 10,

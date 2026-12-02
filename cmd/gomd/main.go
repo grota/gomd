@@ -104,7 +104,20 @@ func runRoot(cmd *cobra.Command, args []string) error {
 	}
 	checkChoice("ui.content_border", &cfg.UI.ContentBorder, config.ContentBorderAlways, config.ContentBorderWithSidebar)
 	// Image uploads are escape sequences: never write them into a pipe or file.
-	cfg.Images.Enabled = cfg.Images.Enabled && !flagNoImages && term.IsTerminal(int(os.Stdout.Fd())) && tui.IsKittySupported()
+	var imagesWhy string
+	switch {
+	case flagNoImages:
+		cfg.Images.Allow, imagesWhy = false, "--no-images was given"
+	case !cfg.Images.Allow:
+		imagesWhy = "images.allow is false"
+	case !term.IsTerminal(int(os.Stdout.Fd())):
+		imagesWhy = "the output is not a terminal"
+	}
+	if imagesWhy == "" {
+		cfg.Images.Enabled, imagesWhy = tui.KittySupport()
+	} else {
+		cfg.Images.Enabled = false
+	}
 	if cfg.Images.RemoteMaxMB < 1 {
 		def := config.Default().Images.RemoteMaxMB
 		fmt.Fprintf(os.Stderr, "Warning: images.remote_max_mb %d is below 1, using %d\n", cfg.Images.RemoteMaxMB, def)
@@ -119,13 +132,13 @@ func runRoot(cmd *cobra.Command, args []string) error {
 	}
 
 	if flagRender {
-		dark, err := prepareThemes(cfg, term.IsTerminal(int(os.Stdout.Fd())))
+		dark, _, err := prepareThemes(cfg, term.IsTerminal(int(os.Stdout.Fd())))
 		if err != nil {
 			return err
 		}
 		return renderToStdout(doc, filePath, cfg, dark)
 	}
-	dark, err := prepareThemes(cfg, true)
+	dark, appearance, err := prepareThemes(cfg, true)
 	if err != nil {
 		return err
 	}
@@ -134,7 +147,7 @@ func runRoot(cmd *cobra.Command, args []string) error {
 	if filename == "" {
 		filename = "stdin"
 	}
-	return tui.Run(doc, filename, filePath, cfg, dark)
+	return tui.Run(doc, filename, filePath, cfg, tui.Startup{Dark: dark, Appearance: appearance, Images: imagesWhy})
 }
 
 // checkChoice resets *v to the first choice, with a warning, when it is none
@@ -149,15 +162,16 @@ func checkChoice(key string, v *string, choices ...string) {
 
 // prepareThemes rejects unknown theme names, downloads the pinned Ghostty
 // themes when a configured theme needs them, and returns the system
-// appearance (dark when the terminal is not asked or does not answer).
-func prepareThemes(cfg config.Config, askTerminal bool) (bool, error) {
+// appearance (dark when the terminal is not asked or does not answer) and
+// where it came from.
+func prepareThemes(cfg config.Config, askTerminal bool) (bool, string, error) {
 	source := "ui.theme"
 	if flagTheme != "" {
 		source = "--theme"
 	}
 	setting, err := tui.ParseThemeSetting(cfg.UI.Theme)
 	if err != nil {
-		return false, fmt.Errorf("%s: %w", source, err)
+		return false, "", fmt.Errorf("%s: %w", source, err)
 	}
 	names := []string{setting.Light, setting.Dark}
 	needDownload := !tui.IsBuiltinTheme(names[0]) || !tui.IsBuiltinTheme(names[1])
@@ -172,16 +186,16 @@ func prepareThemes(cfg config.Config, askTerminal bool) (bool, error) {
 	}
 	for _, name := range names {
 		if _, err := tui.LoadTheme(name, cfg.UI.ThemeOverride); err != nil {
-			return false, fmt.Errorf("%w (%s)", err, source)
+			return false, "", fmt.Errorf("%w (%s)", err, source)
 		}
 	}
-	dark := true
-	if askTerminal {
-		if d, ok := tui.QuerySystemDark(200 * time.Millisecond); ok {
-			dark = d
-		}
+	if !askTerminal {
+		return true, "assumed: the terminal was not asked", nil
 	}
-	return dark, nil
+	if d, ok := tui.QuerySystemDark(200 * time.Millisecond); ok {
+		return d, "answered by the terminal at startup", nil
+	}
+	return true, "assumed: the terminal did not answer at startup", nil
 }
 
 func loadInput(args []string) (*input.Input, string, error) {

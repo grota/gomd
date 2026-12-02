@@ -188,17 +188,40 @@ func osc5522Write(text, html string) string {
 }
 
 // osc5522Supported reports whether the terminal supports the Kitty clipboard
-// protocol, from its name and version. Inside tmux it needs passthrough.
-var osc5522Supported = sync.OnceValue(func() bool {
+// protocol. Tests replace it.
+var osc5522Supported = func() bool {
+	ok, _ := osc5522Support()
+	return ok
+}
+
+// osc5522Support reports whether the terminal supports the Kitty clipboard
+// protocol, from its name and version, and why. Inside tmux it needs
+// passthrough.
+var osc5522Support = sync.OnceValues(func() (bool, string) {
 	if inTmux() {
 		out, err := exec.Command("tmux", "display", "-p", "#{allow-passthrough} #{client_termtype}").Output()
 		f := strings.SplitN(strings.TrimSpace(string(out)), " ", 2)
-		return err == nil && len(f) == 2 && (f[0] == "on" || f[0] == "all") && termHasOSC5522(f[1])
+		switch {
+		case err != nil || len(f) != 2:
+			return false, "tmux did not report its client terminal"
+		case !termHasOSC5522(f[1]):
+			return false, "the tmux client terminal " + f[1] + " is not kitty or Ghostty 1.4+"
+		case f[0] != "on" && f[0] != "all":
+			return false, "tmux allow-passthrough is " + f[0]
+		}
+		return true, "the tmux client terminal is " + f[1] + " and allow-passthrough is " + f[0]
 	}
 	if os.Getenv("KITTY_WINDOW_ID") != "" {
-		return true
+		return true, "KITTY_WINDOW_ID is set"
 	}
-	return termHasOSC5522(os.Getenv("TERM_PROGRAM") + " " + os.Getenv("TERM_PROGRAM_VERSION"))
+	nv := strings.TrimSpace(os.Getenv("TERM_PROGRAM") + " " + os.Getenv("TERM_PROGRAM_VERSION"))
+	if termHasOSC5522(nv) {
+		return true, "the terminal is " + nv
+	}
+	if nv == "" {
+		return false, "TERM_PROGRAM is not set"
+	}
+	return false, "the terminal " + nv + " is not kitty or Ghostty 1.4+"
 })
 
 var ghosttyVersionRe = regexp.MustCompile(`^ghostty (\d+)\.(\d+)`)

@@ -62,7 +62,7 @@ gomd -l README.md           # list the headings
 gomd -s Installation doc.md # print one section
 ```
 
-With no file and nothing on stdin, gomd prints its help. Press `?` in the viewer for the key bindings.
+With no file and nothing on stdin, gomd prints its help. Press `?` in the viewer for the key bindings; `Tab` there switches to a Status page that shows what gomd detected about your terminal (images, clipboard, appearance, colours, tmux, editor, opener) and why.
 
 ## The viewer
 
@@ -155,7 +155,7 @@ gomd -s Installation file.md        # print a section
 
 ## Images
 
-gomd draws local and remote images, in the viewer and in render mode, on terminals with [Kitty Unicode placeholders](https://sw.kovidgoyal.net/kitty/graphics-protocol/#unicode-placeholders): **Kitty** and **Ghostty**, recognised from `KITTY_WINDOW_ID`, `TERM_PROGRAM` and `TERM`. In the viewer the caption line (`alt 📷 path`) stays selectable and the image is drawn below it. Images are off with `--no-images` or `enabled = false` in the [configuration](#configuration).
+gomd draws local and remote images, in the viewer and in render mode, on terminals with [Kitty Unicode placeholders](https://sw.kovidgoyal.net/kitty/graphics-protocol/#unicode-placeholders): **Kitty** and **Ghostty**, recognised from `KITTY_WINDOW_ID`, `TERM_PROGRAM` and `TERM`. In the viewer the caption line (`alt 📷 path`) stays selectable and the image is drawn below it. Images are off with `--no-images` or `allow = false` in the [configuration](#configuration). When images are allowed but the terminal cannot show them, the status bar says why the first time a document has one.
 
 **tmux**: gomd asks tmux which terminal the client uses, and draws images when it is Kitty or Ghostty and `allow-passthrough` is `on`. Images then scroll and survive window switches like text. tmux must pass 24-bit colour to the terminal (`terminal-features` with `RGB`, the default for most setups), because the image id travels in the text colour.
 
@@ -222,7 +222,7 @@ opener = "xdg-open"       # command to open URLs, may include arguments (macOS d
 # nodesel = "#8ec07c"
 
 [images]
-enabled = true
+allow = true         # show images where the terminal can
 remote = true        # download http(s) images
 remote_max_mb = 10   # largest remote image downloaded, in MB
 

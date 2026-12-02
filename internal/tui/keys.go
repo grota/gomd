@@ -47,7 +47,11 @@ func (a *App) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case ModeContentSearch:
 		return a.handleContentSearchKey(msg)
 	case ModeHelp:
-		a.mode = ModeNormal
+		if k == "tab" || k == "shift+tab" {
+			a.helpTab = 1 - a.helpTab
+		} else {
+			a.mode = ModeNormal
+		}
 		return a, nil
 	case ModeThemePicker:
 		return a.handleThemeKey(msg)
@@ -69,6 +73,7 @@ func (a *App) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a, tea.Quit
 	case config.KeyMatches(k, km.Help):
 		a.mode = ModeHelp
+		a.helpTab = helpKeys
 		return a, nil
 	case config.KeyMatches(k, km.ThemePicker):
 		return a, a.openThemePicker()

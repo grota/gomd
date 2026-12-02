@@ -1261,25 +1261,34 @@ func (a *App) overlayHelp(background string) string {
 		return strings.Join(lines, "\n")
 	}
 
-	text := fmt.Sprintf("gomd — Keyboard Shortcuts   [%s]\n\n", focusState)
-	text += "  GLOBAL\n" + renderSection(global) + "\n\n"
-	text += "  SIDEBAR  (when focused)\n" + renderSection(sidebar) + "\n\n"
-	text += "  CONTENT  (when focused)\n" + renderSection(content) + "\n\n"
-	text += "  INTERACTIVE  (press " + fmtKeys(km.NodeSelect) + " from content)\n" + renderSection(interactive) + "\n\n"
-	text += "  Press any key to dismiss"
+	keys := fmt.Sprintf("  Keyboard shortcuts   [%s]\n\n", focusState)
+	keys += "  GLOBAL\n" + renderSection(global) + "\n\n"
+	keys += "  SIDEBAR  (when focused)\n" + renderSection(sidebar) + "\n\n"
+	keys += "  CONTENT  (when focused)\n" + renderSection(content) + "\n\n"
+	keys += "  INTERACTIVE  (press " + fmtKeys(km.NodeSelect) + " from content)\n" + renderSection(interactive)
 
-	// Compute modal width from content.
+	// Both pages share the Keys page's width, so switching does not resize
+	// the modal; the Status page wraps its values to it.
 	modalW := 0
-	for _, line := range strings.Split(text, "\n") {
-		if w := lipgloss.Width(line); w > modalW {
-			modalW = w
-		}
+	for _, line := range strings.Split(keys, "\n") {
+		modalW = max(modalW, lipgloss.Width(line))
 	}
-	modalW += 6 // padding (1 each side) + border (1 each side) + margin
-	if modalW > a.width-4 {
-		modalW = a.width - 4
-	}
+	modalW = min(modalW+6, a.width-4) // padding (1 each side) + border (1 each side) + margin
 
+	page := keys
+	if a.helpTab == helpStatus {
+		page = "  What gomd detected, and why\n\n" + a.helpStatusText(modalW-4)
+	}
+	active := lipgloss.NewStyle().Bold(true).Foreground(a.theme.Highlight)
+	dim := lipgloss.NewStyle().Foreground(a.theme.HeadingN)
+	tab := func(t int, label string) string {
+		if t == a.helpTab {
+			return active.Render("[" + label + "]")
+		}
+		return dim.Render(" " + label + " ")
+	}
+	text := "gomd  " + tab(helpKeys, "Keys") + "  " + tab(helpStatus, "Status") + "\n\n" + page +
+		"\n\n  Tab switches page, any other key closes"
 	return a.overlayModal(background, text, modalW)
 }
 

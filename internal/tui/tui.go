@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -188,6 +187,13 @@ type App struct {
 	// which tmux delivers as key presses (see dropTerminalReply)
 	replyDeadline time.Time // replies are expected until then
 	inReply       bool      // between the reply's alt+] and alt+\
+
+	// Status page of the help overlay
+	helpTab            int     // helpKeys or helpStatus
+	startup            Startup // what was found out before the TUI started
+	appearanceReported bool    // the terminal has reported the appearance since
+	colorProfile       string  // as bubbletea detected it
+	imagesWarned       bool    // the status bar has said why images are not shown
 
 	// Pending key prefix for multi-key sequences (gg, zz, zt, zb)
 	pendingKey string
@@ -388,13 +394,7 @@ func (a *App) openURL(url string) string {
 	if strings.HasPrefix(url, "-") {
 		return "Refusing to open: " + url // would be parsed as an option
 	}
-	args := strings.Fields(a.cfg.UI.Opener)
-	if len(args) == 0 {
-		args = []string{"xdg-open"}
-		if runtime.GOOS == "darwin" {
-			args = []string{"open"}
-		}
-	}
+	args := a.openerArgs()
 	cmd := exec.Command(args[0], append(args[1:], url)...)
 	if err := cmd.Start(); err != nil {
 		return "Open failed: " + err.Error()
@@ -605,6 +605,9 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		a.pendingDownloads = nil
 	}
+	if a.cfg.Images.Allow && !a.cfg.Images.Enabled && !a.imagesWarned && a.width > 0 {
+		a.ensureRenderedLines() // here, so the warning about images reaches this frame
+	}
 	return m, cmd
 }
 
@@ -622,9 +625,13 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, waitForFileChange(a.watcher, a.filepath)
 
 	case uv.DarkColorSchemeEvent:
+		a.appearanceReported = true
 		a.setDark(true)
 	case uv.LightColorSchemeEvent:
+		a.appearanceReported = true
 		a.setDark(false)
+	case tea.ColorProfileMsg:
+		a.colorProfile = msg.String()
 	case themesDownloadedMsg:
 		a.handleThemesDownloaded(msg)
 	case imageDownloadedMsg:
@@ -662,10 +669,11 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // Entry point
 // ─────────────────────────────────────────────
 
-// Run starts the TUI; dark is the system appearance found at startup.
-func Run(doc *parser.Document, filename, filePath string, cfg config.Config, dark bool) error {
+// Run starts the TUI with what was found out at startup.
+func Run(doc *parser.Document, filename, filePath string, cfg config.Config, start Startup) error {
 	app := NewApp(doc, filename, filePath, cfg)
-	app.dark = dark
+	app.startup = start
+	app.dark = start.Dark
 	app.applyTheme()
 	p := tea.NewProgram(app)
 	_, err := p.Run()

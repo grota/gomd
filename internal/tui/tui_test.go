@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/glamour/v2"
 	"charm.land/lipgloss/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/fsnotify/fsnotify"
 
@@ -1109,5 +1110,79 @@ func TestDropTerminalReplyThroughTmux(t *testing.T) {
 	a.inReply = true
 	if a.dropTerminalReply(tea.KeyPressMsg{Code: 'w', Text: "w"}) || a.inReply {
 		t.Fatal("keys still dropped after the deadline")
+	}
+}
+
+func TestHelpStatusPage(t *testing.T) {
+	cfg := config.Default()
+	cfg.Images.Enabled = false
+	a := NewApp(parser.ParseMarkdown("# A\n\ntext\n"), "a.md", "a.md", cfg)
+	a.startup = Startup{Dark: true, Appearance: "answered by the terminal at startup", Images: "images.enabled is false"}
+	a.Update(tea.WindowSizeMsg{Width: 120, Height: 60})
+
+	press(a, "?")
+	if a.mode != ModeHelp || a.helpTab != helpKeys {
+		t.Fatalf("? opened mode %v, tab %d", a.mode, a.helpTab)
+	}
+	press(a, "tab")
+	if a.mode != ModeHelp || a.helpTab != helpStatus {
+		t.Fatalf("tab: mode %v, tab %d", a.mode, a.helpTab)
+	}
+	view := ansi.Strip(a.View().Content)
+	for _, want := range []string{"Images", "off: images.enabled is false", "Appearance", "dark, answered by the terminal", "Clipboard", "Editor", "Opener"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("Status page lacks %q", want)
+		}
+	}
+	a.Update(uv.LightColorSchemeEvent{})
+	if v := ansi.Strip(a.View().Content); !strings.Contains(v, "light, reported by the terminal") {
+		t.Errorf("appearance after a report not shown")
+	}
+	press(a, "x")
+	if a.mode != ModeNormal {
+		t.Fatalf("x did not close help")
+	}
+	press(a, "?")
+	if a.helpTab != helpKeys {
+		t.Fatal("help did not reopen on the Keys page")
+	}
+}
+
+func TestEditorStatus(t *testing.T) {
+	for editor, want := range map[string]string{
+		"":            "vi +N FILE ($EDITOR is not set)",
+		"nvim":        "nvim +N FILE (from $EDITOR)",
+		"code --wait": "code --wait --goto FILE:N (from $EDITOR)",
+		"ed":          "ed FILE (from $EDITOR, line syntax unknown: opens at the top)",
+	} {
+		if got := editorStatus(editor); got != want {
+			t.Errorf("editorStatus(%q) = %q, want %q", editor, got, want)
+		}
+	}
+}
+
+func TestWarnImagesNotShown(t *testing.T) {
+	cfg := config.Default()
+	cfg.Images.Enabled = false // allowed, but the terminal cannot show them
+	doc := "# A\n\n![logo](logo.png)\n"
+	a := NewApp(parser.ParseMarkdown(doc), "a.md", "a.md", cfg)
+	a.startup.Images = "TERM is dumb"
+	a.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
+	if !strings.Contains(a.statusMsg, "Images not shown: TERM is dumb") {
+		t.Fatalf("status %q", a.statusMsg)
+	}
+	press(a, "j")
+	a.statusMsg = ""
+	a.reloadFromDisk("x")
+	a.Update(tea.WindowSizeMsg{Width: 90, Height: 24})
+	if strings.Contains(a.statusMsg, "Images not shown") {
+		t.Fatal("warned twice")
+	}
+
+	cfg.Images.Allow = false
+	b := NewApp(parser.ParseMarkdown(doc), "a.md", "a.md", cfg)
+	b.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
+	if b.statusMsg != "" {
+		t.Fatalf("warned with images.allow false: %q", b.statusMsg)
 	}
 }

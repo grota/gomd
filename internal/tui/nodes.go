@@ -372,6 +372,7 @@ func (a *App) renderGlamour(markdown string, innerW int) []string {
 	for i, l := range lines {
 		lines[i] = expandTabs(l)
 	}
+	a.warnImagesNotShown(lines)
 	if a.cfg.Images.Enabled {
 		var uploads []string
 		var remote func(string) string

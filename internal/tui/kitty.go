@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/charmbracelet/x/ansi/kitty"
 
@@ -25,17 +26,40 @@ import (
 )
 
 // IsKittySupported reports whether the terminal can show Kitty Unicode
-// placeholder images (Kitty, Ghostty). Inside tmux it asks tmux for the
-// attached client's terminal and whether passthrough (needed to upload the
-// image) is allowed.
+// placeholder images (Kitty, Ghostty).
 func IsKittySupported() bool {
+	ok, _ := KittySupport()
+	return ok
+}
+
+// KittySupport reports whether the terminal can show Kitty Unicode
+// placeholder images (Kitty, Ghostty), and why. Inside tmux it asks tmux for
+// the attached client's terminal and whether passthrough (needed to upload
+// the image) is allowed.
+var KittySupport = sync.OnceValues(func() (bool, string) {
 	if inTmux() {
 		out, err := exec.Command("tmux", "display", "-p", "#{client_termname} #{allow-passthrough}").Output()
 		f := strings.Fields(string(out))
-		return err == nil && len(f) == 2 && isKittyTerm(f[0]) && (f[1] == "on" || f[1] == "all")
+		switch {
+		case err != nil || len(f) != 2:
+			return false, "tmux did not report its client terminal"
+		case !isKittyTerm(f[0]):
+			return false, "the tmux client terminal " + f[0] + " is not kitty or Ghostty"
+		case f[1] != "on" && f[1] != "all":
+			return false, "tmux allow-passthrough is " + f[1] + ", so images cannot reach " + f[0]
+		}
+		return true, "the tmux client terminal is " + f[0] + " and allow-passthrough is " + f[1]
 	}
-	return os.Getenv("KITTY_WINDOW_ID") != "" || isKittyTerm(os.Getenv("TERM_PROGRAM")) || isKittyTerm(os.Getenv("TERM"))
-}
+	switch {
+	case os.Getenv("KITTY_WINDOW_ID") != "":
+		return true, "KITTY_WINDOW_ID is set"
+	case isKittyTerm(os.Getenv("TERM_PROGRAM")):
+		return true, "TERM_PROGRAM is " + os.Getenv("TERM_PROGRAM")
+	case isKittyTerm(os.Getenv("TERM")):
+		return true, "TERM is " + os.Getenv("TERM")
+	}
+	return false, "neither TERM_PROGRAM nor TERM names kitty or Ghostty"
+})
 
 func isKittyTerm(s string) bool {
 	s = strings.ToLower(s)
