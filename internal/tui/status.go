@@ -8,8 +8,6 @@ import (
 	"strings"
 	"sync"
 
-	"charm.land/lipgloss/v2"
-
 	"github.com/grota/gomd/internal/config"
 )
 
@@ -21,10 +19,14 @@ type Startup struct {
 	Images     string // why images are shown or not
 }
 
-// Help overlay pages, switched with Tab.
+// Help overlay pages, cycled with Tab: the four key sections, then Status.
 const (
-	helpKeys = iota
+	helpGlobal = iota
+	helpSidebar
+	helpContent
+	helpInteractive
 	helpStatus
+	helpPages
 )
 
 // statusRows lists what gomd detected about its environment, and why: one
@@ -152,27 +154,4 @@ func (a *App) openerStatus() string {
 		src = "the default on " + runtime.GOOS
 	}
 	return strings.Join(a.openerArgs(), " ") + " (" + src + ")"
-}
-
-// helpStatusText renders the Status page: names in a column, values wrapped
-// to width.
-func (a *App) helpStatusText(width int) string {
-	rows := a.statusRows()
-	nameW := 0
-	for _, r := range rows {
-		nameW = max(nameW, len(r[0]))
-	}
-	valueW := max(width-4-nameW-2, 20)
-	var lines []string
-	for _, r := range rows {
-		value := lipgloss.NewStyle().Width(valueW).Render(r[1])
-		for i, l := range strings.Split(value, "\n") {
-			name := ""
-			if i == 0 {
-				name = r[0]
-			}
-			lines = append(lines, "    "+name+strings.Repeat(" ", nameW-len(name)+2)+strings.TrimRight(l, " "))
-		}
-	}
-	return strings.Join(lines, "\n")
 }

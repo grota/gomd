@@ -62,7 +62,7 @@ gomd -l README.md           # list the headings
 gomd -s Installation doc.md # print one section
 ```
 
-With no file and nothing on stdin, gomd prints its help. Press `?` in the viewer for the key bindings; `Tab` there switches to a Status page that shows what gomd detected about your terminal (images, clipboard, appearance, colours, tmux, editor, opener) and why.
+With no file and nothing on stdin, gomd prints its help. Press `?` in the viewer for the key bindings (scroll with `j`/`k` or the mouse wheel); `Tab` there switches to a Status page that shows what gomd detected about your terminal (images, clipboard, appearance, colours, tmux, editor, opener) and why.
 
 ## The viewer
 

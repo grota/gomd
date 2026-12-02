@@ -47,12 +47,7 @@ func (a *App) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case ModeContentSearch:
 		return a.handleContentSearchKey(msg)
 	case ModeHelp:
-		if k == "tab" || k == "shift+tab" {
-			a.helpTab = 1 - a.helpTab
-		} else {
-			a.mode = ModeNormal
-		}
-		return a, nil
+		return a.handleHelpKey(msg)
 	case ModeThemePicker:
 		return a.handleThemeKey(msg)
 	case ModeNodeSelect:
@@ -73,7 +68,10 @@ func (a *App) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a, tea.Quit
 	case config.KeyMatches(k, km.Help):
 		a.mode = ModeHelp
-		a.helpTab = helpKeys
+		a.helpTab, a.helpOffset = helpContent, 0 // the keys of the focused pane
+		if a.focus == FocusSidebar && !a.sidebarHidden {
+			a.helpTab = helpSidebar
+		}
 		return a, nil
 	case config.KeyMatches(k, km.ThemePicker):
 		return a, a.openThemePicker()
@@ -122,7 +120,7 @@ func (a *App) toggleFocus() {
 // handleMouseWheel scrolls the pane under the pointer: the sidebar outline
 // (without changing the selection) or the content.
 func (a *App) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
-	if a.mode != ModeNormal {
+	if a.mode != ModeNormal && a.mode != ModeHelp {
 		return a, nil
 	}
 
@@ -133,6 +131,10 @@ func (a *App) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
 	case tea.MouseWheelDown:
 		delta = 3
 	default:
+		return a, nil
+	}
+	if a.mode == ModeHelp {
+		a.scrollHelp(delta)
 		return a, nil
 	}
 

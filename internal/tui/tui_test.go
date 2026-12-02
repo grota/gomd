@@ -1121,10 +1121,10 @@ func TestHelpStatusPage(t *testing.T) {
 	a.Update(tea.WindowSizeMsg{Width: 120, Height: 60})
 
 	press(a, "?")
-	if a.mode != ModeHelp || a.helpTab != helpKeys {
+	if a.mode != ModeHelp || a.helpTab != helpContent {
 		t.Fatalf("? opened mode %v, tab %d", a.mode, a.helpTab)
 	}
-	press(a, "tab")
+	press(a, "tab", "tab")
 	if a.mode != ModeHelp || a.helpTab != helpStatus {
 		t.Fatalf("tab: mode %v, tab %d", a.mode, a.helpTab)
 	}
@@ -1143,8 +1143,12 @@ func TestHelpStatusPage(t *testing.T) {
 		t.Fatalf("x did not close help")
 	}
 	press(a, "?")
-	if a.helpTab != helpKeys {
-		t.Fatal("help did not reopen on the Keys page")
+	if a.helpTab != helpContent {
+		t.Fatal("help did not reopen on the focused pane's keys")
+	}
+	a.Update(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
+	if a.helpTab != helpSidebar {
+		t.Fatalf("shift+tab: tab %d", a.helpTab)
 	}
 }
 
@@ -1184,5 +1188,42 @@ func TestWarnImagesNotShown(t *testing.T) {
 	b.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
 	if b.statusMsg != "" {
 		t.Fatalf("warned with images.allow false: %q", b.statusMsg)
+	}
+}
+
+func TestHelpScroll(t *testing.T) {
+	cfg := config.Default()
+	cfg.Images.Enabled = false
+	a := NewApp(parser.ParseMarkdown("# A\n\ntext\n"), "a.md", "a.md", cfg)
+	a.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
+	press(a, "?")
+	for a.helpTab != helpGlobal {
+		press(a, "tab")
+	}
+	press(a, "j", "j")
+	if a.helpOffset != 2 {
+		t.Fatalf("j j: offset %d", a.helpOffset)
+	}
+	a.Update(tea.MouseWheelMsg{Button: tea.MouseWheelDown})
+	if a.helpOffset != 5 || a.mode != ModeHelp {
+		t.Fatalf("wheel: offset %d, mode %v", a.helpOffset, a.mode)
+	}
+	press(a, "k")
+	if a.helpOffset != 4 {
+		t.Fatalf("k: offset %d", a.helpOffset)
+	}
+	for range 100 {
+		press(a, "ctrl+d")
+	}
+	if want := len(a.helpBody()) - a.helpBodyHeight(); a.helpOffset != want {
+		t.Fatalf("scrolled past the end: offset %d, want %d", a.helpOffset, want)
+	}
+	view := ansi.Strip(a.View().Content)
+	if !strings.Contains(view, "Quit") || strings.Contains(view, "Toggle focus sidebar") {
+		t.Error("the end of the Global page is not what is shown")
+	}
+	press(a, "tab")
+	if a.helpOffset != 0 || a.helpTab != helpSidebar {
+		t.Fatalf("tab: offset %d, tab %d", a.helpOffset, a.helpTab)
 	}
 }

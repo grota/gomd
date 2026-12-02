@@ -190,7 +190,8 @@ type App struct {
 	inReply       bool      // between the reply's alt+] and alt+\
 
 	// Status page of the help overlay
-	helpTab            int     // helpKeys or helpStatus
+	helpTab            int     // the help page shown: helpGlobal to helpStatus
+	helpOffset         int     // first line of the help page shown
 	startup            Startup // what was found out before the TUI started
 	appearanceReported bool    // the terminal has reported the appearance since
 	colorProfile       string  // as bubbletea detected it
