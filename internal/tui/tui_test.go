@@ -1070,3 +1070,44 @@ func TestFollowCodeSpanPath(t *testing.T) {
 		t.Fatalf("sibling: file %q, status %q", a.filepath, a.statusMsg)
 	}
 }
+
+func TestDropTerminalReplyThroughTmux(t *testing.T) {
+	t.Setenv("TMUX", "/tmp/tmux-test,1,0")
+	cfg := config.Default()
+	cfg.Images.Enabled = false
+	a := NewApp(parser.ParseMarkdown("# A\n\ntext\n"), "a.md", "a.md", cfg)
+	a.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
+	a.sidebarHidden = true
+
+	// tmux types the reply to an OSC 5522 write into the pane.
+	reply := func() {
+		a.Update(tea.KeyPressMsg{Code: ']', Mod: tea.ModAlt})
+		for _, r := range "5522;type=write:status=DONE" {
+			if _, cmd := a.Update(tea.KeyPressMsg{Code: r, Text: string(r)}); cmd != nil {
+				t.Fatalf("%q in the reply returned a command", r)
+			}
+		}
+		a.Update(tea.KeyPressMsg{Code: '\\', Mod: tea.ModAlt})
+	}
+	a.Update(clipboardDoneMsg{status: "Copied", raw: "x"})
+	reply()
+	if a.mode != ModeNormal || !a.sidebarHidden || a.inReply {
+		t.Fatalf("reply acted as keys: mode %v, sidebar hidden %v, in reply %v", a.mode, a.sidebarHidden, a.inReply)
+	}
+	press(a, "w") // keys after the reply work
+	if a.sidebarHidden {
+		t.Fatal("w after the reply did not toggle the sidebar")
+	}
+
+	// Without a write in the last few seconds, alt+] is a key like any other.
+	a.replyDeadline = time.Time{}
+	if a.dropTerminalReply(tea.KeyPressMsg{Code: ']', Mod: tea.ModAlt}) {
+		t.Fatal("alt+] dropped with no write pending")
+	}
+	// A reply with no end stops being dropped at the deadline.
+	a.replyDeadline = time.Now().Add(-time.Second)
+	a.inReply = true
+	if a.dropTerminalReply(tea.KeyPressMsg{Code: 'w', Text: "w"}) || a.inReply {
+		t.Fatal("keys still dropped after the deadline")
+	}
+}

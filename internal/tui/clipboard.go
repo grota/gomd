@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/yuin/goldmark"
@@ -63,11 +64,46 @@ func (a *App) handleClipboardDone(msg clipboardDoneMsg) (tea.Model, tea.Cmd) {
 	a.statusMsg = msg.status
 	switch {
 	case msg.raw != "":
+		if inTmux() {
+			a.replyDeadline = time.Now().Add(replyWait)
+		}
 		return a, tea.Raw(msg.raw)
 	case msg.osc52 != "":
 		return a, tea.SetClipboard(msg.osc52)
 	}
 	return a, nil
+}
+
+// replyWait is how long after an OSC 5522 write through tmux its reply is
+// expected.
+const replyWait = 3 * time.Second
+
+// dropTerminalReply reports whether msg belongs to the terminal's reply to an
+// OSC 5522 write, and so must not act as a key. The terminal answers every
+// write (ESC ]5522;type=write:status=DONE ESC \). Without tmux the reply
+// reaches gomd as one escape sequence, which bubbletea ignores. Through tmux
+// passthrough it reaches tmux, which does not expect it and types it into
+// the pane: alt+], the text, alt+\. Unfiltered, the e in "type" opens the
+// editor, the w in "write" toggles the sidebar and the i enters interactive
+// mode. So after such a write, keys from alt+] to alt+\ are dropped.
+func (a *App) dropTerminalReply(msg tea.KeyPressMsg) bool {
+	k := msg.String()
+	if a.inReply {
+		if k == "alt+\\" {
+			a.inReply = false
+			return true
+		}
+		if time.Now().Before(a.replyDeadline) {
+			return true
+		}
+		a.inReply = false // no end in time: stop dropping keys
+		return false
+	}
+	if k == "alt+]" && time.Now().Before(a.replyDeadline) {
+		a.inReply = true
+		return true
+	}
+	return false
 }
 
 // maxInlineImage is the largest image file inlined in copied HTML; larger

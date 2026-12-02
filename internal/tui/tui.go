@@ -184,6 +184,11 @@ type App struct {
 	jumpInput  string         // characters typed so far
 	jumpOpen   map[int]bool   // labelled nodes Enter can open: links and code spans naming a markdown file
 
+	// Terminal reply to an OSC 5522 write sent through tmux passthrough,
+	// which tmux delivers as key presses (see dropTerminalReply)
+	replyDeadline time.Time // replies are expected until then
+	inReply       bool      // between the reply's alt+] and alt+\
+
 	// Pending key prefix for multi-key sequences (gg, zz, zt, zb)
 	pendingKey string
 
@@ -633,6 +638,9 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case tea.KeyPressMsg:
+		if a.dropTerminalReply(msg) {
+			return a, nil
+		}
 		return a.handleKey(msg)
 
 	case tea.MouseWheelMsg:
