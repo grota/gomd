@@ -103,6 +103,15 @@ func runRoot(cmd *cobra.Command, args []string) error {
 		cfg.UI.Theme = flagTheme
 	}
 	checkChoice("ui.content_border", &cfg.UI.ContentBorder, config.ContentBorderAlways, config.ContentBorderWithSidebar)
+	isTTY := term.IsTerminal(int(os.Stdout.Fd()))
+	cliMode := flagList || flagTree || flagCount || flagSection != ""
+	// Ask the terminal about itself once, before images and themes need it.
+	var termInfo tui.Terminal
+	asked := isTTY && !cliMode
+	if asked {
+		termInfo = tui.QueryTerminal(300 * time.Millisecond)
+		tui.SetTerminal(termInfo)
+	}
 	// Image uploads are escape sequences: never write them into a pipe or file.
 	var imagesWhy string
 	switch {
@@ -110,7 +119,7 @@ func runRoot(cmd *cobra.Command, args []string) error {
 		cfg.Images.Allow, imagesWhy = false, "--no-images was given"
 	case !cfg.Images.Allow:
 		imagesWhy = "images.allow is false"
-	case !term.IsTerminal(int(os.Stdout.Fd())):
+	case !isTTY:
 		imagesWhy = "the output is not a terminal"
 	}
 	if imagesWhy == "" {
@@ -127,18 +136,18 @@ func runRoot(cmd *cobra.Command, args []string) error {
 	doc := parser.ParseMarkdown(inp.Content)
 
 	// CLI mode if any non-TUI flags are set
-	if flagList || flagTree || flagCount || flagSection != "" {
+	if cliMode {
 		return handleCLIMode(doc, cfg)
 	}
 
 	if flagRender {
-		dark, _, err := prepareThemes(cfg, term.IsTerminal(int(os.Stdout.Fd())))
+		dark, _, err := prepareThemes(cfg, termInfo, asked)
 		if err != nil {
 			return err
 		}
 		return renderToStdout(doc, filePath, cfg, dark)
 	}
-	dark, appearance, err := prepareThemes(cfg, true)
+	dark, appearance, err := prepareThemes(cfg, termInfo, asked)
 	if err != nil {
 		return err
 	}
@@ -162,9 +171,9 @@ func checkChoice(key string, v *string, choices ...string) {
 
 // prepareThemes rejects unknown theme names, downloads the pinned Ghostty
 // themes when a configured theme needs them, and returns the system
-// appearance (dark when the terminal is not asked or does not answer) and
-// where it came from.
-func prepareThemes(cfg config.Config, askTerminal bool) (bool, string, error) {
+// appearance from the terminal's startup answers (dark when it was not asked
+// or did not answer) and where it came from.
+func prepareThemes(cfg config.Config, t tui.Terminal, asked bool) (bool, string, error) {
 	source := "ui.theme"
 	if flagTheme != "" {
 		source = "--theme"
@@ -189,11 +198,11 @@ func prepareThemes(cfg config.Config, askTerminal bool) (bool, string, error) {
 			return false, "", fmt.Errorf("%w (%s)", err, source)
 		}
 	}
-	if !askTerminal {
+	switch {
+	case !asked:
 		return true, "assumed: the terminal was not asked", nil
-	}
-	if d, ok := tui.QuerySystemDark(200 * time.Millisecond); ok {
-		return d, "answered by the terminal at startup", nil
+	case t.DarkOK:
+		return t.Dark, "answered by the terminal at startup", nil
 	}
 	return true, "assumed: the terminal did not answer at startup", nil
 }

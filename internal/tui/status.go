@@ -43,6 +43,7 @@ func (a *App) statusRows() [][2]string {
 		colours = a.colorProfile + ", as bubbletea detected it (TERM=" + os.Getenv("TERM") + ", COLORTERM=" + os.Getenv("COLORTERM") + ")"
 	}
 	return [][2]string{
+		{"Terminal", terminalStatus()},
 		{"Images", images + a.startup.Images},
 		{"Clipboard", clipboardStatus()},
 		{"Appearance", modeName(a.dark) + ", " + appearance},
@@ -79,9 +80,28 @@ func clipboardStatus() string {
 	return "OSC 52, text only. No OSC 5522: " + why
 }
 
+// terminalStatus names the terminal from its startup answers.
+func terminalStatus() string {
+	t := startTerm
+	switch {
+	case !t.Answered:
+		return "did not answer the startup query"
+	case t.BehindTmux() && t.Outer == "":
+		return t.Name + ", which did not pass the startup query on to the terminal behind it"
+	case t.BehindTmux():
+		return t.Outer + ", behind " + t.Name
+	case t.Name == "":
+		return "answered the startup query without its name"
+	}
+	return t.Name
+}
+
 // tmuxStatus describes the tmux gomd runs in, if any.
 var tmuxStatus = sync.OnceValue(func() string {
 	if !inTmux() {
+		if startTerm.BehindTmux() {
+			return "not on this machine; " + startTerm.Name + " stands between gomd and the terminal, so images and OSC 5522 go through its passthrough"
+		}
 		return "not running inside tmux"
 	}
 	out, err := exec.Command("tmux", "display", "-p", "#{version}|#{client_termtype}|#{allow-passthrough}").Output()

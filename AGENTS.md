@@ -62,8 +62,9 @@ internal/tui/selection.go # Mouse selection in the content pane
 internal/tui/sourcemap.go # Rendered cells to markdown source: selection snapping and markdown copy
 internal/tui/clipboard.go # Copying: OSC 52 or tmux load-buffer -w; OSC 5522 adds HTML to drag copies
 internal/tui/picker.go   # Theme picker (Dark | Light tabs, filter, live preview)
-internal/tui/termquery.go # One-off startup query of the system light/dark mode
+internal/tui/termquery.go # One-off startup query: light/dark mode, terminal name (XTVERSION), Kitty graphics; through tmux passthrough when behind tmux, also across SSH
 internal/tui/kitty.go    # Images: Kitty Unicode placeholders, terminal/tmux detection, caption matching
+internal/tui/status.go   # Status page of the help overlay: what was detected and why; the images-not-shown warning
 ```
 
 ### Rendering Pipeline

@@ -64,7 +64,7 @@ func (a *App) handleClipboardDone(msg clipboardDoneMsg) (tea.Model, tea.Cmd) {
 	a.statusMsg = msg.status
 	switch {
 	case msg.raw != "":
-		if inTmux() {
+		if passthrough() {
 			a.replyDeadline = time.Now().Add(replyWait)
 		}
 		return a, tea.Raw(msg.raw)
@@ -166,7 +166,7 @@ func osc5522Write(text, html string) string {
 			seq += ";" + payload
 		}
 		seq += "\x1b\\"
-		if inTmux() {
+		if passthrough() {
 			seq = wrapTmuxPassthrough(seq)
 		}
 		sb.WriteString(seq)
@@ -198,6 +198,16 @@ var osc5522Supported = func() bool {
 // protocol, from its name and version, and why. Inside tmux it needs
 // passthrough.
 var osc5522Support = sync.OnceValues(func() (bool, string) {
+	if t := startTerm; t.Answered && t.Display() != "" {
+		name := t.Display()
+		switch {
+		case !termHasOSC5522(name):
+			return false, "the terminal " + name + " is not kitty or Ghostty 1.4+"
+		case t.BehindTmux():
+			return true, "the terminal is " + name + ", reached through " + t.Name + " passthrough"
+		}
+		return true, "the terminal is " + name
+	}
 	if inTmux() {
 		out, err := exec.Command("tmux", "display", "-p", "#{allow-passthrough} #{client_termtype}").Output()
 		f := strings.SplitN(strings.TrimSpace(string(out)), " ", 2)

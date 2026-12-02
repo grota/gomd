@@ -37,6 +37,9 @@ func IsKittySupported() bool {
 // the attached client's terminal and whether passthrough (needed to upload
 // the image) is allowed.
 var KittySupport = sync.OnceValues(func() (bool, string) {
+	if t := startTerm; t.Answered && !(t.BehindTmux() && t.Outer == "" && inTmux()) {
+		return kittyFromAnswers(t)
+	}
 	if inTmux() {
 		out, err := exec.Command("tmux", "display", "-p", "#{client_termname} #{allow-passthrough}").Output()
 		f := strings.Fields(string(out))
@@ -60,6 +63,30 @@ var KittySupport = sync.OnceValues(func() (bool, string) {
 	}
 	return false, "neither TERM_PROGRAM nor TERM names kitty or Ghostty"
 })
+
+// kittyFromAnswers decides from the startup answers whether the terminal
+// can show Kitty Unicode placeholder images, and why. The graphics query
+// proves the protocol works end to end, through tmux passthrough too; the
+// placeholders still need a terminal known to draw them.
+func kittyFromAnswers(t Terminal) (bool, string) {
+	name, via := t.Display(), ""
+	if t.BehindTmux() {
+		via = " through " + t.Name + " passthrough"
+	}
+	switch {
+	case t.BehindTmux() && name == "":
+		return false, t.Name + " did not pass the startup query on to the terminal: is allow-passthrough on?"
+	case name == "":
+		name = "the terminal"
+	}
+	switch {
+	case !t.Graphics:
+		return false, name + " did not answer the Kitty graphics query" + via
+	case !isKittyTerm(name):
+		return false, name + " answers the Kitty graphics query but is not known to draw its Unicode placeholders"
+	}
+	return true, name + " answered the Kitty graphics query" + via
+}
 
 func isKittyTerm(s string) bool {
 	s = strings.ToLower(s)
@@ -211,7 +238,7 @@ func (k kittyImage) sized(maxCols int) kittyImage {
 		if i == 0 {
 			seq = fmt.Sprintf("\x1b_Ga=T,U=1,q=2,f=100,t=d,i=%d,c=%d,r=%d,m=%d;%s\x1b\\", id, cols, rows, more, b64[i:end])
 		}
-		if inTmux() {
+		if passthrough() {
 			seq = wrapTmuxPassthrough(seq)
 		}
 		sb.WriteString(seq)
@@ -250,7 +277,7 @@ func (k kittyImage) indentedRows() []string {
 // deleteSeq returns the sequence that frees the image in the terminal.
 func (k kittyImage) deleteSeq() string {
 	seq := fmt.Sprintf("\x1b_Ga=d,d=I,q=2,i=%d\x1b\\", k.id)
-	if inTmux() {
+	if passthrough() {
 		seq = wrapTmuxPassthrough(seq)
 	}
 	return seq
